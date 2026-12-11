@@ -1,8 +1,16 @@
 import { h, render } from '../util/dom.js';
 import { buildHash } from '../router.js';
 import { errorState } from './errorState.js';
+import { folderCounts } from '../util/format.js';
 import { icon } from '../util/icons.js';
 import { spinner } from '../util/spinner.js';
+
+// "12 (340)": unread count, then the total in brackets. With nothing unread only "(340)" is shown.
+function countLabel(folder) {
+  const counts = folderCounts(folder.unseen, folder.messages);
+  return counts && h('span', { class: `count${folder.unseen > 0 ? ' has-unread' : ''}`, title: counts.label },
+    counts.unread && h('span', { class: 'unread' }, counts.unread), counts.unread && ' ', h('span', { class: 'total' }, counts.total));
+}
 
 export function mountSidebar(root, store, actions, { onEditAccount }) {
   store.select((s) => [s.folders, s.route.account, s.route.folder, s.foldersError, s.accounts, s.foldersLoading],
@@ -36,7 +44,7 @@ export function mountSidebar(root, store, actions, { onEditAccount }) {
             style: `padding-left:${12 + (parts.length - 1) * 14}px`,
             onClick: () => document.body.classList.remove('sidebar-open'),
           }, h('span', { class: 'folder-name' }, parts[parts.length - 1]),
-          folder.unseen > 0 && h('span', { class: 'count' }, String(folder.unseen)));
+          countLabel(folder));
         })));
     });
 }

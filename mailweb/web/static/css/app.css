@@ -139,7 +139,8 @@ button.primary:disabled { opacity: .6; cursor: default; }
           color: var(--text); text-decoration: none; }
 .folder:hover { background: var(--selected); }
 .folder.active { background: var(--active); font-weight: 600; }
-.count { color: var(--muted); font-size: 12px; }
+.count { flex: none; margin-left: 8px; color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.count.has-unread .unread { color: var(--text); font-weight: 700; }
 
 .pager { display: flex; justify-content: flex-end; align-items: center; gap: 4px; padding: 4px 12px; color: var(--muted);
          position: sticky; top: 0; background: var(--panel); border-bottom: 1px solid var(--line); }

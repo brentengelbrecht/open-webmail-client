@@ -20,3 +20,11 @@ export function fileSize(bytes) {
   if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / 1048576).toFixed(1)} MB`;
 }
+
+// Folder counts as "unread (total)", e.g. "12 (340)". With nothing unread only the total is shown, "(340)".
+// Nothing at all for an empty folder.
+export function folderCounts(unseen, total, locale) {
+  if (!unseen && !total) return null;
+  const n = (value) => Number(value).toLocaleString(locale);
+  return { unread: unseen ? n(unseen) : '', total: `(${n(total)})`, label: `${n(unseen || 0)} unread of ${n(total)} messages` };
+}

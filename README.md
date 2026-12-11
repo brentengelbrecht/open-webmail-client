@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="resources/logo.png" alt="Open Webmail Client" width="420">
+  <img src="docs/logo.png" alt="Open Webmail Client" width="420">
 </p>
 
 # Open Webmail Client
@@ -54,7 +54,7 @@ front-end controller logic (account switching, routing, session expiry, pane siz
 
 Multiple accounts (gutter with **+** and one icon per account; pencil and trash icons appear when you hover the account
 name above the folder list, to edit its name and connection settings or remove it; switching clears the old mailbox and loads the new one),
-folder list with unread counts, newest-first message list with paging, message view (HTML or plain text),
+folder list with "unread (total)" counts (from `STATUS`, so no folder is opened to get them), newest-first message list with paging, message view (HTML or plain text),
 attachment download, `.eml` download, reading pane to the right of the list, below it, or slid in over a full-width list Gmail style (three icons at the
 far right of the top bar; in the third layout the back arrow or Esc slides the message out again), a custom icon per account (any image or SVG, stored in the browser), a hamburger button that slides the folder list away and back (remembered; an overlay on phones), drag handles on the pane dividers (also arrow keys when focused; double-click resets; sizes and
 layout are remembered in the browser), per-message remote images (or always, with `[mail] load_remote_images = true`),

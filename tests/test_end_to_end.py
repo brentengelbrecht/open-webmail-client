@@ -99,8 +99,10 @@ class EndToEnd(unittest.TestCase):
         self.assertNotIn("createObjectURL", loader)
 
     def test_folders(self):
-        names = [f["name"] for f in self.j("/api/folders")["folders"]]
-        self.assertEqual(names, ["INBOX", "Réunions/2023"])
+        folders = self.j("/api/folders")["folders"]
+        self.assertEqual([f["name"] for f in folders], ["INBOX", "Réunions/2023"])
+        # every folder arrives with its total and unread counts, from STATUS: no folder is opened to get them
+        self.assertEqual({f["name"]: (f["messages"], f["unseen"]) for f in folders}, {"INBOX": (3, 2), "Réunions/2023": (1, 0)})
 
     def test_list_sorted_newest_first(self):
         page = self.j("/api/messages", folder="INBOX")
