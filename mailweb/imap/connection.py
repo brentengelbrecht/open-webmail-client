@@ -10,7 +10,8 @@ import time
 from dataclasses import dataclass
 from typing import Callable, Optional, TypeVar
 
-from ..errors import Cancelled, MailWebError, NotFound, UpstreamError
+from ..text import has_control_chars
+from ..errors import BadRequest, Cancelled, MailWebError, NotFound, UpstreamError
 from . import utf7
 from .responses import FetchRecord, parse_fetch, parse_list, parse_status, parse_status_lines
 
@@ -41,6 +42,8 @@ def _reason(exc: Exception) -> str:
 
 
 def quote(text: str) -> str:
+    if has_control_chars(text):                      # last line of defence against command injection
+        raise BadRequest("control characters are not allowed")
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 

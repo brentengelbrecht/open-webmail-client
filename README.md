@@ -130,7 +130,8 @@ sorts by date, and only fetches headers for the 50 messages on screen (cached fo
   `<iframe>`. Inline `cid:` images are embedded as data URIs. Remote images are blocked by default (tracking pixels). If a message has any, a **Download images** link under
   the headers reloads just that message with `img-src` opened to http/https; nothing is remembered.
 * Attachments are always sent as downloads, never rendered in the app's origin.
-* Sessions are random tokens in an `HttpOnly; SameSite=Lax` cookie (`Secure` when HTTPS is on); failed logins are delayed 1 s.
+* Sessions are random tokens in an `HttpOnly; SameSite=Lax` cookie (`Secure` when HTTPS is on); failed logins are delayed 1 s, and after 5
+  failures within a minute that client address gets HTTP 429 (behind a reverse proxy all clients share one address).
   A session lasts `[web] session_minutes` from sign-in (not extended by activity). The server tells the browser how long
   is left, so the browser signs itself out at that moment; restarting the server also ends all sessions.
 * The login password is compared in constant time. There is one shared account, matching the archive server.
@@ -143,7 +144,8 @@ sorts by date, and only fetches headers for the 50 messages on screen (cached fo
 * **The X in the search box** (or Esc in it) does the same for a running search, waits for the server to confirm, then
   shows the unfiltered list.
 * **Edit (pencil on the account name)** opens a dialog with the display name and the connection settings (server, port,
-  TLS, certificate check, user name, password; blank password keeps the saved one). **Save & reconnect** first tries the
+  TLS, certificate check, user name, password; blank password keeps the saved one, unless server,
+  port, user name or TLS settings change, which require it again). **Save & reconnect** first tries the
   new settings, and only if they work drops the old connection and loads the mailbox again; a typo leaves the working
   connection untouched and shows the error in the dialog. **Cancel** or Esc changes nothing. The saved password is never
   sent to the browser.
@@ -235,6 +237,6 @@ full-disk encryption, which also protects against everything else. Swap files an
 | per-sender "always load images" | a setting read in `routes/messages.py` `_body_headers`                                         |
 | account editing / reordering    | `accounts/registry.py` + `routes/accounts.py`; icons render in `components/gutter.js`          |
 
-Known limits: one IMAP connection per account (fine for one user; requests are serialised);
+Known limits: each account uses at most `[mail] imap_connections` connections (default 3), so further requests wait;
 the message index is rebuilt when stale or on refresh, and a large folder takes one extra round trip the first time;
 list order is by the archive's internal date, as Gmail does.

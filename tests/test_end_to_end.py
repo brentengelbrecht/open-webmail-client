@@ -231,7 +231,7 @@ class EndToEnd(unittest.TestCase):
         try:
             service_before = self.registry.service(account)
             # 1. a new port: the new connection is tried first, then swapped in
-            r = self._patch({"id": account, "port": port2})
+            r = self._patch({"id": account, "port": port2, "password": "secret"})
             body = json.loads(r.body)
             self.assertEqual((r.status, body["reconnected"], body["account"]["port"]), (200, True, port2))
             service_after = self.registry.service(account)
@@ -253,7 +253,7 @@ class EndToEnd(unittest.TestCase):
             self.assertIn("tls_verify", info)
             self.assertNotIn("password", info)
             # 5. an unreachable server: refused with an explanation, nothing changed
-            r = self._patch({"id": account, "port": 1})
+            r = self._patch({"id": account, "port": 1, "password": "secret"})
             self.assertEqual(r.status, 502)
             self.assertIn("127.0.0.1:1", json.loads(r.body)["error"])
             self.assertEqual({a["id"]: a for a in self.j("/api/accounts")["accounts"]}[account]["port"], port2)
@@ -271,7 +271,7 @@ class EndToEnd(unittest.TestCase):
         custom = self._add("secret", name="Mine")["account"]["id"]
         try:
             for account in (plain, custom):
-                self.assertEqual(self._patch({"id": account, "host": "localhost"}).status, 200)
+                self.assertEqual(self._patch({"id": account, "host": "localhost", "password": "secret"}).status, 200)
             names = {a["id"]: a["name"] for a in self.j("/api/accounts")["accounts"]}
             self.assertEqual((names[plain], names[custom]), ("me@localhost", "Mine"))
             self.assertEqual(self._patch({"id": plain, "tls": "yes"}).status, 400)         # flags must be real booleans

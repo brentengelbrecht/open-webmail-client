@@ -1,7 +1,7 @@
 """Login / logout / session status."""
 import time
 
-from ...errors import Unauthorized
+from ...errors import TooManyRequests, Unauthorized
 from ..http import json_response
 
 
@@ -15,9 +15,12 @@ def register(router, ctx):
 
     @router.route("POST", "/api/login", public=True)
     def login(request):
+        if not auth.throttle.acquire(request.client):
+            raise TooManyRequests("too many failed sign-ins; wait a minute and try again")
         if not auth.check_password(str(request.json().get("password", ""))):
             time.sleep(1)                      # slows password guessing
             raise Unauthorized("incorrect password")
+        auth.throttle.succeeded(request.client)
         return json_response({"authenticated": True, "expires_in": auth.sessions.ttl},
                              cookies=[auth.cookie_for(auth.sessions.create())])
 

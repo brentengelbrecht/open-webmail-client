@@ -19,6 +19,7 @@ class Request:
     query: dict[str, str] = field(default_factory=dict)
     headers: dict[str, str] = field(default_factory=dict)   # lower-cased names
     body: bytes = b""
+    client: str = ""                                        # peer address
 
     @property
     def cookies(self) -> dict[str, str]:

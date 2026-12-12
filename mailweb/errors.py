@@ -13,6 +13,10 @@ class Unauthorized(MailWebError):
     """Login required or credentials wrong."""
 
 
+class TooManyRequests(MailWebError):
+    """Too many attempts; try again later."""
+
+
 class NotFound(MailWebError):
     """A folder, message or attachment does not exist."""
 

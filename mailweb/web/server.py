@@ -46,16 +46,28 @@ def _handler_class(app: Application):
 
         def _handle_request(self):
             parts = urlsplit(self.path)
-            length = int(self.headers.get("Content-Length") or 0)
+            # If the body's length is unusable, the rest of the stream cannot be trusted: answer and close.
+            lengths = self.headers.get_all("Content-Length") or ["0"]
+            raw = lengths[0].strip()
+            if self.headers.get("Transfer-Encoding") or len(lengths) > 1 or not (raw.isascii() and raw.isdigit()):
+                self._reject("bad request length", 400)
+                return
+            length = int(raw)
             if length > MAX_BODY:
-                self._send(json_response({"error": "request too large"}, 413))
+                self._reject("request too large", 413)
                 return
             request = Request(
                 method=self.command, path=unquote(parts.path),
                 query=dict(parse_qsl(parts.query, keep_blank_values=True)),
                 headers={k.lower(): v for k, v in self.headers.items()},
-                body=self.rfile.read(length) if length else b"")
+                body=self.rfile.read(length) if length else b"",
+                client=self.client_address[0])
             self._send(app.handle(request))
+
+        def _reject(self, message: str, status: int):
+            response = json_response({"error": message}, status)
+            response.headers["Connection"] = "close"           # send_header() also sets close_connection
+            self._send(response)
 
         def _send(self, response: Response):
             try:

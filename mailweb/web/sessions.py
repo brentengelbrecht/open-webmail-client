@@ -40,6 +40,35 @@ class SessionStore:
             self._expires.pop(token or "", None)
 
 
+class LoginThrottle:
+    """At most `limit` failed logins per client address within `window` seconds.
+
+    An attempt is counted BEFORE the password is checked, so parallel guesses cannot slip past.
+    """
+
+    def __init__(self, limit: int = 5, window: int = 60, clock=time.monotonic):
+        self._limit = limit
+        self._window = window
+        self._clock = clock
+        self._attempts: dict[str, list[float]] = {}
+        self._lock = threading.Lock()
+
+    def acquire(self, client: str) -> bool:
+        with self._lock:
+            now = self._clock()
+            self._attempts = {c: recent for c, times in self._attempts.items()
+                              if (recent := [t for t in times if now - t < self._window])}
+            times = self._attempts.setdefault(client, [])
+            if len(times) >= self._limit:
+                return False
+            times.append(now)
+            return True
+
+    def succeeded(self, client: str) -> None:
+        with self._lock:
+            self._attempts.pop(client, None)
+
+
 class Authenticator:
     """Single shared password -> session cookie."""
 
@@ -47,6 +76,7 @@ class Authenticator:
         self._password = password.encode()
         self.sessions = sessions
         self._secure = secure_cookie
+        self.throttle = LoginThrottle()
 
     def check_password(self, supplied: str) -> bool:
         return hmac.compare_digest(supplied.encode(), self._password)

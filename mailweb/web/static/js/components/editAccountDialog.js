@@ -8,7 +8,8 @@ import { accountForm } from './accountFields.js';
 // "Edit account" dialog: icon, display name and connection settings. Returns { element, open(account, currentIcon) }.
 // Save closes the dialog and the server then disconnects and reconnects with the new settings;
 // Cancel (or Esc) closes it and changes nothing, icon included. The saved password is never sent to the
-// browser: leaving the password blank keeps it.
+// browser: leaving the password blank keeps it, unless
+// the server, port, user name or TLS settings change.
 export function createEditAccountDialog({ onSave }) {
   const dialog = h('dialog', { class: 'account-dialog' });
   let account = null;
@@ -89,7 +90,7 @@ export function createEditAccountDialog({ onSave }) {
     tlsCheckbox(),
     verifyCheckbox(),
     field('Username', text('user', { required: true })),
-    field('Password', text('password', { type: 'password', autocomplete: 'new-password', placeholder: 'Leave blank to keep the current password' })),
+    field('Password', text('password', { type: 'password', autocomplete: 'new-password', placeholder: 'Blank keeps it (re-enter if server, port, user or TLS change)' })),
     h('p', { class: 'muted' }, 'Save disconnects and reconnects with these settings. Cancel keeps everything as it is. The icon is kept in this browser only.'),
     error && h('p', { class: 'form-error', role: 'alert' }, error),
     h('div', { class: 'actions' },

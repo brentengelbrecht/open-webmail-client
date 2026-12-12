@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Callable
 
 from ..errors import BadRequest
+from ..text import has_control_chars
 
 _MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -60,6 +61,8 @@ def build_criteria(query: str) -> list[bytes]:
         tokens = query.split()
     criteria: list[bytes] = []
     for token in tokens:
+        if has_control_chars(token):
+            raise BadRequest("search text must not contain line breaks or other control characters")
         key, _, value = token.partition(":")
         operator = OPERATORS.get(key.lower())
         if operator and value:

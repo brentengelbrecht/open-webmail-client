@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from ..errors import BadRequest
 from ..imap import ImapEndpoint
+from ..text import has_control_chars
 
 
 @dataclass(frozen=True)
@@ -45,7 +46,8 @@ class Account:
 
     def updated(self, changes: dict) -> "Account":
         """A copy with the given fields changed; fields not mentioned keep their value. A blank or missing
-        password keeps the current one. A display name that is still the automatic user@host follows changes to them."""
+        password keeps the current one, but only while the server, port, user and TLS settings stay the same:
+        otherwise the saved password could be sent somewhere its owner never intended. A display name that is still the automatic user@host follows changes to them."""
         merged = {"name": self.name, "host": self.host, "port": self.port, "user": self.user,
                   "password": self.password, "tls": self.tls, "tls_verify": self.tls_verify}
         for key in merged:
@@ -53,7 +55,11 @@ class Account:
                 merged[key] = changes[key]
         if "name" not in changes and self.name == f"{self.user}@{self.host}":
             merged["name"] = ""
-        return self._build(self.id, merged)
+        new = self._build(self.id, merged)
+        destination = ("host", "port", "user", "tls", "tls_verify")
+        if not changes.get("password") and any(getattr(new, k) != getattr(self, k) for k in destination):
+            raise BadRequest("enter the password again to change the server, port, user name or TLS settings")
+        return new
 
     @classmethod
     def _build(cls, account_id: str, data: dict) -> "Account":
@@ -74,6 +80,8 @@ class Account:
         password = data.get("password")
         if not isinstance(password, str) or not password:
             raise BadRequest("password is required")
+        if any(has_control_chars(value) for value in (host, user, password)):
+            raise BadRequest("server, user name and password must not contain control characters")
         try:
             port = int(data.get("port"))
         except (TypeError, ValueError):
