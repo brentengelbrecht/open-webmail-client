@@ -6,9 +6,15 @@ from .models import Folder
 _PRIORITY = ["inbox", "starred", "important", "sent", "sent mail", "drafts", "all mail", "spam", "trash"]
 
 
+# The name in _PRIORITY whose position each server-given role takes, whatever the folder is called.
+_ROLE_AS = {"flagged": "starred", "important": "important", "sent": "sent", "drafts": "drafts",
+            "all": "all mail", "archive": "all mail", "junk": "spam", "trash": "trash"}
+
+
 def _key(folder: Folder):
     lowered = folder.name.lower()
-    rank = _PRIORITY.index(lowered) if lowered in _PRIORITY else len(_PRIORITY)
+    known = _ROLE_AS.get(folder.role, lowered)
+    rank = _PRIORITY.index(known) if known in _PRIORITY else len(_PRIORITY)
     return rank, lowered
 
 

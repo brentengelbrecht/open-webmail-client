@@ -109,6 +109,14 @@ Every mail endpoint takes `?account=<id>`; `AppContext.mail_for(request)` is the
 The URL hash is `#/<account>/<folder>?page=&q=&uid=`, so links and the back button work across accounts.
 Each arrow crosses exactly one boundary, so a feature change touches few files.
 
+## Folder order and attachment icons
+
+Special folders are ordered by the role the server reports (RFC 6154 `SPECIAL-USE`), so a Sent folder called
+"Verzonden items" still sits where Sent belongs; without a role the English name is used. For
+`imap_archive_server`, set `special_use_sent` (and the like) in the account section if it does not recognise a name.
+The paperclip in the message list comes from `BODYSTRUCTURE` and follows the same rules as the reader's attachment
+list; if the server cannot provide it, the message's top-level content type is used.
+
 ## Rejected passwords and login blocks
 
 If the IMAP server rejects an account's password, mailweb does not send it again by itself: enter the password in the

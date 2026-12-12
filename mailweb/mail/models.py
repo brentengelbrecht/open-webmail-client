@@ -26,6 +26,7 @@ class Folder:
     name: str
     messages: int
     unseen: int
+    role: str = ""          # RFC 6154 role such as "sent" or "trash", if the server gave one
 
 
 @dataclass(frozen=True)

@@ -13,10 +13,18 @@ from typing import Callable, Optional, TypeVar
 from ..text import has_control_chars
 from ..errors import BadRequest, Cancelled, LoginBlocked, LoginRejected, MailWebError, NotFound, UpstreamError
 from . import utf7
+from .bodystructure import parse_attachment_flags
 from .responses import FetchRecord, parse_fetch, parse_list, parse_status, parse_status_lines
 
 log = logging.getLogger(__name__)
 T = TypeVar("T")
+
+# RFC 6154 roles, as they appear (lower-cased) among a folder's LIST attributes.
+_ROLES = ("\\flagged", "\\important", "\\sent", "\\drafts", "\\all", "\\archive", "\\junk", "\\trash")
+
+
+def _roles(entries) -> dict[str, str]:
+    return {e.name: role[1:] for e in entries for role in _ROLES if role in e.attributes}
 
 # Connection-level failures worth one reconnect-and-retry.
 TRANSIENT = (imaplib.IMAP4.abort, OSError, EOFError)
@@ -78,6 +86,7 @@ class ImapConnection:
         self._selected: Optional[str] = None
         self._exists = 0
         self._caps: frozenset = frozenset()
+        self.folder_roles: dict[str, str] = {}       # filled by the folder listing
 
     # -- lifecycle ---------------------------------------------------------
     def ensure_connected(self) -> None:
@@ -168,7 +177,9 @@ class ImapConnection:
     def list_folders(self) -> list[str]:
         typ, data = self._client.list()
         self._check(typ, data, "LIST")
-        return [entry.name for entry in parse_list(data) if entry.selectable]
+        entries = parse_list(data)
+        self.folder_roles = _roles(entries)
+        return [entry.name for entry in entries if entry.selectable]
 
     def list_folders_with_counts(self) -> list[tuple[str, int, int]]:
         """(name, messages, unseen) for every selectable folder.
@@ -194,6 +205,7 @@ class ImapConnection:
         typ, data = self._client.xatom("LIST", '""', '"*"', "RETURN", "(STATUS (MESSAGES UNSEEN))")
         self._check(typ, data, "LIST")
         entries = parse_list(self._client.response("LIST")[1])
+        self.folder_roles = _roles(entries)
         counts = parse_status_lines(self._client.response("STATUS")[1])
         return [(e.name, *counts.get(e.name, (0, 0))) for e in entries if e.selectable]
 
@@ -246,6 +258,17 @@ class ImapConnection:
         typ, data = self._client.uid("FETCH", uid_set, items)
         self._check(typ, data, "FETCH")
         return parse_fetch(data)
+
+    def uid_attachment_flags(self, uid_set: str) -> dict[int, bool]:
+        """{uid: has attachments}, from BODYSTRUCTURE. Empty if the server cannot say."""
+        try:
+            typ, data = self._client.uid("FETCH", uid_set, "(UID BODYSTRUCTURE)")
+        except imaplib.IMAP4.abort:
+            raise
+        except imaplib.IMAP4.error as exc:
+            log.info("no BODYSTRUCTURE (%s)", _reason(exc))
+            return {}
+        return parse_attachment_flags(data) if typ == "OK" else {}
 
     @staticmethod
     def _check(typ, data, what: str) -> None:

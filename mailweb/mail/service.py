@@ -58,7 +58,9 @@ class MailService:
 
     @staticmethod
     def _load_folders(imap: ImapConnection) -> list[Folder]:
-        return order_folders([Folder(name, messages, unseen) for name, messages, unseen in imap.list_folders_with_counts()])
+        counts = imap.list_folders_with_counts()
+        return order_folders([Folder(name, messages, unseen, imap.folder_roles.get(name, ""))
+                              for name, messages, unseen in counts])
 
     # -- message list ------------------------------------------------------
     def list_messages(self, folder: str, page: int = 1, query: str = "", refresh: bool = False) -> MessagePage:
@@ -111,12 +113,15 @@ class MailService:
         if missing:
             def fetch(imap: ImapConnection):
                 imap.select_folder(folder)
-                return imap.uid_fetch(",".join(map(str, missing)), _LIST_HEADERS)
-            for record in self._gw.run(fetch):
+                uid_set = ",".join(map(str, missing))
+                return imap.uid_fetch(uid_set, _LIST_HEADERS), imap.uid_attachment_flags(uid_set)
+            records, attachments = self._gw.run(fetch)
+            for record in records:
                 msg = parse_headers(record.literal or b"")
                 env = extract_envelope(msg)
                 found[record.uid] = self._headers.set(
-                    (folder, record.uid), _Header(env.subject, env.sender, looks_like_it_has_attachments(msg)))
+                    (folder, record.uid), _Header(env.subject, env.sender,
+                                                  attachments.get(record.uid, looks_like_it_has_attachments(msg))))
         return {u: h or _Header("", None, False) for u, h in found.items()}
 
     # -- single message ----------------------------------------------------
