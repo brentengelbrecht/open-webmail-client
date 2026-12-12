@@ -49,6 +49,7 @@ class MailService:
     # -- folders -----------------------------------------------------------
     def folders(self, refresh: bool = False) -> list[Folder]:
         if refresh:
+            self._gw.retry_login()
             self._folders.clear()
         cached = self._folders.get("all")
         if cached is not None:
@@ -62,6 +63,7 @@ class MailService:
     # -- message list ------------------------------------------------------
     def list_messages(self, folder: str, page: int = 1, query: str = "", refresh: bool = False) -> MessagePage:
         if refresh:
+            self._gw.retry_login()
             self._indexes.discard(folder)
             self._folders.clear()
             self._searches.clear()

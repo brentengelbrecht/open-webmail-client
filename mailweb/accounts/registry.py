@@ -48,10 +48,13 @@ class AccountRegistry:
         connection. Returns the new info and whether a reconnect happened."""
         with self._lock:
             old = self._accounts.get(account_id)
+            entry = self._services.get(account_id)
         if old is None:
             raise NotFound("unknown account")
         new = old.updated(changes)
-        reconnect = self._endpoint(new) != self._endpoint(old)
+        # Re-entering the same password after the server refused it must try again.
+        retry = bool(changes.get("password")) and entry is not None and entry[0].login_rejected
+        reconnect = retry or self._endpoint(new) != self._endpoint(old)
         gateway = None
         if reconnect:
             gateway = ImapGateway(self._endpoint(new), self._settings.imap_connections)

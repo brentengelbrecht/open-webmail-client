@@ -41,8 +41,8 @@ def _date(keyword: bytes) -> Callable[[str], list[bytes]]:
 
 
 def _free_text(word: str) -> list[bytes]:
-    """A bare word. The server's TEXT search sees raw (still MIME-encoded) bytes, so
-    also match the decoded Subject, which is what makes non-ASCII subjects findable."""
+    """A bare word. Some servers' TEXT search sees raw (still MIME-encoded) bytes, so also match the
+    decoded Subject, which keeps non-ASCII subjects findable there."""
     quoted = _quoted(word)
     return [b"OR", b"SUBJECT", quoted, b"TEXT", quoted]
 

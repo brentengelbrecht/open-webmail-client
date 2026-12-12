@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Callable, Optional, TypeVar
 
 from ..text import has_control_chars
-from ..errors import BadRequest, Cancelled, MailWebError, NotFound, UpstreamError
+from ..errors import BadRequest, Cancelled, LoginBlocked, LoginRejected, MailWebError, NotFound, UpstreamError
 from . import utf7
 from .responses import FetchRecord, parse_fetch, parse_list, parse_status, parse_status_lines
 
@@ -59,6 +59,11 @@ def _login(client: imaplib.IMAP4, user: str, password: str) -> None:
     for any user name, on any server, so use them for both.
     """
     typ, data = client._simple_command("LOGIN", quote(user).encode("utf-8"), quote(password).encode("utf-8"))
+    if typ == "NO" and b"[UNAVAILABLE]" not in (data[-1] or b""):
+        reason = (data[-1] or b"").decode("utf-8", "replace")
+        raise LoginRejected(f"The IMAP server rejected the user name or password ({reason}). To avoid being blocked, "
+                            "mailweb will not try again by itself: edit the account and enter the password, "
+                            "or press refresh.")
     if typ != "OK":
         raise client.error(data[-1])
     client.state = "AUTH"
@@ -85,6 +90,12 @@ class ImapConnection:
             message = self._describe_connect_failure(exc)
             log.warning("%s", message)
             raise UpstreamError(message) from exc
+        except imaplib.IMAP4.error as exc:           # includes abort: the server said BYE
+            if "too many failed" not in _reason(exc).lower():
+                raise
+            raise LoginBlocked("The IMAP server has temporarily blocked this computer after too many failed logins "
+                               "(10 minutes by default). Wait, then press refresh. Check the saved password of "
+                               "every account on that server.") from exc
         self._selected = None
         self._caps = self._read_capabilities()
         log.info("connected to IMAP server %s:%s", self._endpoint.host, self._endpoint.port)
@@ -256,6 +267,7 @@ class ImapGateway:
     """
 
     SLOW_SECONDS = 1.0
+    RETRY_GUARD_SECONDS = 5.0        # one click on refresh sends several requests; they get one new attempt between them
 
     def __init__(self, endpoint: ImapEndpoint, size: int = 3):
         self._endpoint = endpoint
@@ -265,6 +277,40 @@ class ImapGateway:
         self._created = 0
         self._epoch = 0                       # bumped by cancel(); work started in an older epoch is cancelled
         self._available = threading.Condition()
+        self._login_lock = threading.Lock()
+        self._verified = False                # a login has worked since the last connection problem
+        self._rejected: Optional[LoginRejected] = None
+        self._rejected_at = 0.0
+
+    @property
+    def login_rejected(self) -> bool:
+        return self._rejected is not None
+
+    def retry_login(self) -> None:
+        """The user asked to try again (refresh)."""
+        if self._rejected and time.monotonic() - self._rejected_at >= self.RETRY_GUARD_SECONDS:
+            self._rejected = None
+
+    def _connect(self, conn: ImapConnection) -> None:
+        """Connect if necessary. Until a login is known to work, only one is attempted at a time, so parallel
+        requests with a wrong password cost a single failure. A rejected password is not sent again."""
+        if conn._client is not None:
+            return
+        if self._verified:
+            self._login(conn)
+            return
+        with self._login_lock:
+            self._login(conn)
+
+    def _login(self, conn: ImapConnection) -> None:
+        if self._rejected:
+            raise LoginRejected(str(self._rejected))
+        try:
+            conn.ensure_connected()
+        except LoginRejected as exc:
+            self._rejected, self._rejected_at, self._verified = exc, time.monotonic(), False
+            raise
+        self._verified = True
 
     def _acquire(self, epoch: int) -> ImapConnection:
         with self._available:
@@ -319,7 +365,7 @@ class ImapGateway:
             try:
                 if self._epoch != epoch:
                     raise Cancelled("cancelled")
-                conn.ensure_connected()
+                self._connect(conn)
                 return operation(conn)
             except MailWebError:
                 raise
@@ -335,6 +381,7 @@ class ImapGateway:
                 if isinstance(exc, TRANSIENT):
                     log.warning("IMAP connection problem (attempt %d): %s", attempt, exc)
                     conn.reset()
+                    self._verified = False
                     if attempt == 2:
                         raise UpstreamError(f"IMAP server unavailable: {exc}") from exc
                 elif isinstance(exc, imaplib.IMAP4.error):

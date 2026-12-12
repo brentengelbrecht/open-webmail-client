@@ -60,8 +60,8 @@ far right of the top bar; in the third layout the back arrow or Esc slides the m
 layout are remembered in the browser), per-message remote images (or always, with `[mail] load_remote_images = true`),
 errors shown as a large pale icon with the message in the pane that failed, automatic sign-out when the session ends (`[web] session_minutes`, default 60), search with Gmail-style operators
 (`from: to: cc: subject: is:unread|read|starred after:YYYY-MM-DD before:YYYY-MM-DD`, quoted phrases, free words).
-Search is per folder. Free words match subject and raw message text; the server's `TEXT` search looks at
-undecoded bytes, so non-ASCII words are only found in subjects.
+Search is per folder. Free words match the subject and message text; `imap_archive_server` searches decoded
+text, so non-ASCII words are found in bodies too (other servers may differ).
 
 ## Layout and responsibilities
 
@@ -108,6 +108,14 @@ Data flow: component -> `actions.js` -> `api.js` -> route -> `AccountRegistry` -
 Every mail endpoint takes `?account=<id>`; `AppContext.mail_for(request)` is the single place that resolves it.
 The URL hash is `#/<account>/<folder>?page=&q=&uid=`, so links and the back button work across accounts.
 Each arrow crosses exactly one boundary, so a feature change touches few files.
+
+## Rejected passwords and login blocks
+
+If the IMAP server rejects an account's password, mailweb does not send it again by itself: enter the password in the
+edit dialog, or press refresh to try once more. `imap_archive_server` blocks an IP address after repeated failures
+(`login_fail_limit`, by default 5 in 300 s, blocked for 600 s), which affects every account connecting from this
+computer. mailweb says so when it happens. If both run on one machine, the server's
+`no_throttle_networks = 127.0.0.1/32` turns that protection off for local connections.
 
 ## Speed
 
@@ -183,11 +191,9 @@ large folder can take minutes.
   closed immediately.
 * Results are cached per folder and query, so paging through them does not search again; the refresh button forgets them.
 * The X in the search box stops a running search at once.
-* **Server side:** the original `imap_archive_server.py` ran the whole search inside its event loop, so while it ran
-  *every* other connection to that server (including other mailboxes) stalled until the client's own timeout, and a
-  search the client had given up on kept running to the end. the `imap_archive_server.py` delivered next to this zip is your server with a
-  small fix (`imap_archive_server.search-fix.diff` shows the change): searches work in 50 ms slices, letting other
-  connections run in between, and stop as soon as the client disconnects.
+* **Server side:** `imap_archive_server` searches in short slices, so other connections are not held up, and
+  stops when the client disconnects. Its `metadata_cache = true` setting speeds up header fetches and
+  `from:`, `to:`, `cc:` and `subject:` searches.
 
 ## HTTPS for the web UI
 
